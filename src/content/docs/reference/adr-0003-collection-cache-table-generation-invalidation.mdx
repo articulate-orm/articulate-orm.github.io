@@ -11,6 +11,10 @@ import { Badge } from '@astrojs/starlight/components';
 
 Supersedes the invalidation design of [ADR 0002](/reference/adr-0002-collection-second-level-cache/). The rest of ADR 0002 (id lists instead of rows, the `cacheable()` opt-in, the default TTL, the `Cache` module placement) still holds.
 
+:::note[Changed in 2.1.0]
+The released version goes further than this record: `QueryBuilder` `insert()`/`update()`/`delete()` also bump their target table, `whereNotIn()` subqueries are detected, and `EntityManager::invalidateTables()`, `cacheable(name:)` and `invalidateCacheNames()` allow manual invalidation. See [Caching](/concepts/caching/#invalidation-table-generations).
+:::
+
 ## Context
 
 ADR 0002 invalidated cached id lists exactly: a reverse index from *(table, id)* to the cache keys holding that id, plus a per-table insert generation for new rows. It had three problems that further work on the same design could not fix.

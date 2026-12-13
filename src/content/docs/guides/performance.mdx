@@ -37,6 +37,7 @@ List queries opt in per query with `cacheable()`. It caches the matched id list 
 
 ```php
 $qb->cacheable($ttl, dependsOn: ['tags']); // $ttl defaults to secondLevelCacheTtl (3600s); dependsOn names tables only raw SQL reaches
+$em->invalidateTables('products'); // after raw SQL writes
 ```
 
 `findBy()` does not opt in. See [Caching](/concepts/caching/#cacheable-queries) for eligibility rules and staleness caveats.

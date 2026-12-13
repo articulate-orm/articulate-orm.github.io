@@ -33,7 +33,7 @@ $em = new EntityManager(
 
 ### Cacheable queries
 
-`find()` uses the L2 cache automatically. Query-builder lists opt in per query with `cacheable(?int $ttl = null, array $dependsOn = [])`:
+`find()` uses the L2 cache automatically. Query-builder lists opt in per query with `cacheable(?int $ttl = null, array $dependsOn = [], ?string $name = null)`:
 
 ```php
 $users = $em->createQueryBuilder(User::class)
@@ -53,9 +53,10 @@ Every database table has one **table generation** counter in the cache pool. A c
 
 That covers the cases row-level invalidation can't:
 
-- **Joins.** `join`, `leftJoin`, `rightJoin` and `crossJoin` targets are dependency tables. Aliases (`posts p`) resolve to the real table name; a self-join of the root table counts once.
-- **Subqueries.** Tables read by a `QueryBuilder` passed to `whereExists()`, `orWhereExists()` or `whereIn()` are dependency tables — recursively, including joins and subqueries nested inside them.
+- **Joins.** `join`, `leftJoin`, `rightJoin` and `crossJoin` targets are dependency tables. Aliases (`posts p`) resolve to the real table name; a self-join of the root table counts once. Schema-qualified names (`shop.products`) share the bare table's counter.
+- **Subqueries.** Tables read by a `QueryBuilder` passed to `whereExists()`, `orWhereExists()`, `whereIn()` or `whereNotIn()` are dependency tables — recursively, including joins and subqueries nested inside them.
 - **Rows moving into or out of a predicate.** An `UPDATE` that makes a row newly match (or stop matching) the `WHERE` clause bumps the root table, so the list is re-queried.
+- **`QueryBuilder` DML.** `insert()`, `update()` and `delete()` bump their target table when executed. Inside a caller-owned transaction, that happens before your `COMMIT`.
 - **Sibling slices.** All slices of a table share its generation, so a write through `AdminUser` invalidates a list cached through `LoginUser`.
 - **Other `EntityManager`s.** Generations live in the shared pool: a flush in one context invalidates lists every context reads from that pool.
 
@@ -78,8 +79,22 @@ Declared tables are merged with the detected ones and deduplicated, so over-decl
 
 **Fail-open.** Cache backend errors fall back to a database query. If any involved table's generation can't be read, that call skips the cache entirely — no read, no write — because a list stored under an unknown generation could never be invalidated. A bump that fails during an outage leaves pre-change lists matchable after recovery, until TTL.
 
+**Invalidate by hand** after writes the ORM never sees (raw SQL, another service). Pass table names, or give a query a `name` and drop just the lists cached under it:
+
+```php
+$em->invalidateTables('products', 'product_stock');
+
+$top = $em->createQueryBuilder(Product::class)
+    ->orderBy('sales', 'DESC')
+    ->limit(10)
+    ->cacheable(ttl: 300, name: 'top-products')
+    ->getResult();
+
+$em->invalidateCacheNames('top-products');
+```
+
 <Aside type="caution">
-	Writes outside the unit of work — `QueryBuilder` `update()`/`delete()`/`insert()` and raw SQL — never bump a generation. Lists reading those tables stay stale until TTL. Invalidate by writing through `flush()`, keep TTLs short, or don't use `cacheable()` on those tables. See [Known Limitations](/guides/known-limitations/#caching).
+	Raw SQL writes never bump a generation: lists reading those tables stay stale until TTL unless you call `invalidateTables()`. Neither `QueryBuilder` DML nor `invalidateTables()` evicts per-entity cache entries, so `find()` can still return the old row until TTL. See [Known Limitations](/guides/known-limitations/#caching).
 </Aside>
 
 Design rationale: [ADR 0003](/reference/adr-0003-collection-cache-table-generation-invalidation/), which supersedes the row-level design in [ADR 0002](/reference/adr-0002-collection-second-level-cache/).
