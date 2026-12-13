@@ -43,6 +43,11 @@ This page tracks current library behavior and workarounds that should be recheck
 
 ## Caching
 
-- Second-level cache serves `find()` by class and primary key. It does not serve `findBy()`, query-builder `getResult()`, or chunked/list reads.
+- Second-level cache serves `find()` automatically. Query-builder `getResult()` and `chunk()` use it only when the query opts in with `cacheable()`; `findBy()` and other repository list helpers never opt in. Only entity queries with a single-column primary key and default object hydration are cached — anything else (aggregates, specific-column selects, custom hydrators, `lock()`) silently runs uncached. See [Caching](/concepts/caching/#cacheable-queries).
+- `cacheable()` caches the root table's id list (not rows), keyed by the **table generation** of the root table and every dependency table (joins, `whereExists()`/`whereIn()`/`whereNotIn()` subqueries, `dependsOn`). Any `flush()` write to any of those tables invalidates the list — including rows moving into a predicate and writes from another `EntityManager` sharing the pool. The cost is hit rate: a write to a table evicts every cached list that reads it, related to the changed row or not. TTL defaults to `secondLevelCacheTtl` (3600s).
+- `cacheable()` does not see tables referenced only in `whereRaw()`, raw join conditions or raw SQL — declare them with `cacheable(dependsOn: [...])`. Raw SQL writes never bump a generation; affected lists stay stale until TTL unless you call `$em->invalidateTables()`.
+- `QueryBuilder` `insert()`/`update()`/`delete()` invalidate cached lists for their target table, but neither they nor `invalidateTables()` evict per-entity cache entries: `find()` can return the old row until TTL.
+- When `flush()` runs inside a caller-owned transaction, the generation bump happens at the end of `flush()`, not at the caller's `COMMIT`. Another process can re-cache pre-commit state in that window, stale until TTL. A bump that fails during a cache outage has the same effect. See [Caching](/concepts/caching/#invalidation-table-generations).
+- Per-entity cache eviction on `flush()` happens only in the `EntityManager` that wrote, and runs before `COMMIT`. Other managers — and another process that re-caches between eviction and commit — can serve stale entity rows until TTL.
 - Writes evict sibling classes that share the same table and primary key, but the in-memory identity map does not synchronize different projection objects already loaded in the same manager.
 - Result cache can return stale aggregate data inside its TTL.

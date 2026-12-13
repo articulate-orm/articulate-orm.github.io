@@ -7,6 +7,16 @@ sidebar:
 
 All notable changes to `articulate-orm/core` are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.1.0
+
+- New `QueryBuilder::cacheable(?int $ttl = null, array $dependsOn = [], ?string $name = null)`: opt a query into the second-level collection cache. See [Caching](/concepts/caching/#cacheable-queries).
+- Table-generation invalidation: `flush()` and `QueryBuilder` `insert()`/`update()`/`delete()` invalidate cached lists that read the written table. See [ADR 0003](/reference/adr-0003-collection-cache-table-generation-invalidation/).
+- New `EntityManager::invalidateTables()` and `invalidateCacheNames()` for manual invalidation.
+- **Changed:** the per-entity second-level cache is enabled only by `secondLevelCache:`. It no longer falls back to the `resultCache:` pool. Pass the same pool as `secondLevelCache:` to keep the previous behaviour.
+- Second-level cache keys are namespaced per connection. Existing entries are not reused after upgrading.
+- **Fixed:** `find()` with an id whose PHP type differs from the primary-key property (e.g. a string for an `int` id) could serve stale data until TTL.
+- **Fixed:** entity queries with joins qualify default columns with the FROM table or alias, so shared column names are no longer ambiguous.
+
 ## 2.0.0
 
 - Optimistic locking moves from a **row-wide** version model to a **per-slice** one (BREAKING). See [ADR 0001](/reference/adr-0001-per-slice-version-guards/).
